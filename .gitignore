@@ -1,84 +1,43 @@
-# Built application files
-*.apk
-*.aar
-*.aab
-*.ap_
-*.dex
+# Android build outputs (keep source code)
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild
+.cxx
+app/build/
 
 # Java class files
 *.class
 
-# Gradle files
-.gradle/
-build/
-gradle/
-gradlew
-gradlew.bat
-local.properties
-gradle-app.setting
-
-# Android Studio
-*.iml
-.idea/
-.DS_Store
-.cxx
-captures/
-.externalNativeBuild
-*.hprof
-*.iws
-.idea/libraries
-.idea/caches
-.idea/modules.xml
-.idea/workspace.xml
-.idea/navEditor.xml
-.idea/assetWizardSettings.xml
-.idea/gradle.xml
-.idea/jarRepositories.xml
-.idea/misc.xml
-.idea/deploymentTargetSelector.xml
-.idea/runConfigurations.xml
-
-# Keystore files
+# Keystore files (security)
 *.jks
 *.keystore
-*.key
-*.pem
 
-# OS generated files
+# Backend - ignore node_modules but keep source code
+backend/node_modules/
+backend/package-lock.json
+backend/bindings.db
+
+# OS files
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# Log files
 *.log
-logs/
 
 # Backup files
 *.bak
 *.backup
 *.swp
-*~
 
-# Node modules (backend)
-backend/node_modules/
-backend/package-lock.json
-backend/bindings.db
+# Gradle wrapper (optional - remove these lines if you want to keep gradlew)
+# gradle/
+# gradlew
+# gradlew.bat
 
-# Environment files
-.env
-.env.local
-*.env
+# Kotlin
+.kotlin/
 
-# Test reports
-/test-results/
-/reports/
-/screenshots/
-
-# User-specific files
-*.user
-*.userprefs
-*.user.*
+# Backend zip (keep the extracted folder, ignore zip)
+backend.zip
