@@ -1,43 +1,30 @@
-# Android build outputs (keep source code)
+# Android build outputs
 *.iml
 .gradle/
 /local.properties
 /.idea/
 .DS_Store
 /build/
-/captures/
-.externalNativeBuild
-.cxx
 app/build/
 
-# Java class files
+# Java
 *.class
 
-# Keystore files (security)
+# Keystore
 *.jks
 *.keystore
 
-# Backend - ignore node_modules but keep source code
+# Backend
 backend/node_modules/
 backend/package-lock.json
 backend/bindings.db
 
-# OS files
+# OS
 .DS_Store
 *.log
-
-# Backup files
-*.bak
-*.backup
-*.swp
-
-# Gradle wrapper (optional - remove these lines if you want to keep gradlew)
-# gradle/
-# gradlew
-# gradlew.bat
 
 # Kotlin
 .kotlin/
 
-# Backend zip (keep the extracted folder, ignore zip)
+# Backend zip
 backend.zip
