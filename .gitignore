@@ -1,0 +1,84 @@
+# Built application files
+*.apk
+*.aar
+*.aab
+*.ap_
+*.dex
+
+# Java class files
+*.class
+
+# Gradle files
+.gradle/
+build/
+gradle/
+gradlew
+gradlew.bat
+local.properties
+gradle-app.setting
+
+# Android Studio
+*.iml
+.idea/
+.DS_Store
+.cxx
+captures/
+.externalNativeBuild
+*.hprof
+*.iws
+.idea/libraries
+.idea/caches
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/gradle.xml
+.idea/jarRepositories.xml
+.idea/misc.xml
+.idea/deploymentTargetSelector.xml
+.idea/runConfigurations.xml
+
+# Keystore files
+*.jks
+*.keystore
+*.key
+*.pem
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Log files
+*.log
+logs/
+
+# Backup files
+*.bak
+*.backup
+*.swp
+*~
+
+# Node modules (backend)
+backend/node_modules/
+backend/package-lock.json
+backend/bindings.db
+
+# Environment files
+.env
+.env.local
+*.env
+
+# Test reports
+/test-results/
+/reports/
+/screenshots/
+
+# User-specific files
+*.user
+*.userprefs
+*.user.*
