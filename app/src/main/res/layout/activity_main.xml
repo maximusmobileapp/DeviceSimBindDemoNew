@@ -1,119 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="24dp"
-    android:gravity="center_horizontal">
+    android:padding="16dp"
+    android:background="#F5F5F5">
 
+    <!-- Header -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🔐 Device &amp; SIM Binding Demo"
-        android:textSize="22sp"
+        android:text="📱 Dashboard"
+        android:textSize="24sp"
         android:textStyle="bold"
-        android:layout_marginBottom="32dp"/>
-    <EditText
-        android:id="@+id/etPhoneNumber"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:hint="Enter Phone Number (e.g., 9876543210)"
-        android:inputType="phone"
-        android:layout_marginTop="16dp"/>
+        android:textColor="#1A237E"
+        android:layout_marginBottom="24dp" />
 
-    <!-- Device Binding Section -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="📱 DEVICE BINDING"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginTop="16dp"/>
-
-    <TextView
-        android:id="@+id/tvDeviceStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Status: Not Bound"
-        android:layout_marginTop="8dp"/>
-
-    <TextView
-        android:id="@+id/tvDeviceFingerprint"
+    <!-- Device Status Card -->
+    <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Fingerprint: --"
-        android:textSize="12sp"
-        android:layout_marginTop="8dp"/>
+        app:cardCornerRadius="12dp"
+        app:cardElevation="4dp"
+        android:layout_marginBottom="16dp">
 
-    <Button
-        android:id="@+id/btnBindDevice"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Bind Current Device"
-        android:layout_marginTop="16dp"/>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-    <!-- SIM Binding Section -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="📇 SIM BINDING"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginTop="32dp"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="📱 DEVICE"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="#1A237E" />
 
-    <TextView
-        android:id="@+id/tvSimStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Status: Not Bound"
-        android:layout_marginTop="8dp"/>
+            <TextView
+                android:id="@+id/tvDeviceStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Status: Checking..."
+                android:textSize="14sp"
+                android:layout_marginTop="8dp" />
 
-    <TextView
-        android:id="@+id/tvSimInfo"
+            <TextView
+                android:id="@+id/tvDeviceFingerprint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Fingerprint: --"
+                android:textSize="11sp"
+                android:textColor="#666666"
+                android:layout_marginTop="4dp" />
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- SIM Status Card -->
+    <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="SIM Info: --"
-        android:textSize="12sp"
-        android:layout_marginTop="8dp"/>
+        app:cardCornerRadius="12dp"
+        app:cardElevation="4dp"
+        android:layout_marginBottom="24dp">
 
-    <Button
-        android:id="@+id/btnBindSim"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Bind SIM Card"
-        android:layout_marginTop="16dp"/>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-    <!-- Verification Section -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="🔍 VERIFICATION"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginTop="32dp"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="💳 SIM"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="#1A237E" />
 
+            <TextView
+                android:id="@+id/tvSimStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Status: Checking..."
+                android:textSize="14sp"
+                android:layout_marginTop="8dp" />
+
+            <TextView
+                android:id="@+id/tvSimInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="SIM Info: --"
+                android:textSize="12sp"
+                android:textColor="#666666"
+                android:layout_marginTop="4dp" />
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Buttons -->
     <Button
         android:id="@+id/btnVerify"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Verify Now"
-        android:layout_marginTop="16dp"/>
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:text="🔍 Verify Binding"
+        android:layout_marginBottom="12dp" />
 
-    <TextView
-        android:id="@+id/tvVerificationResult"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Tap Verify to check"
-        android:textSize="14sp"
-        android:layout_marginTop="16dp"/>
-
-    <!-- Reset Button -->
     <Button
         android:id="@+id/btnReset"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:text="🗑️ Reset Bindings"
+        android:backgroundTint="#FF5722"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnLogout"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:text="🚪 Logout"
+        android:backgroundTint="#757575" />
+
+    <!-- Result Message -->
+    <TextView
+        android:id="@+id/tvResult"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Reset All Bindings"
-        android:layout_marginTop="32dp"
-        style="@style/Widget.Material3.Button.OutlinedButton"/>
+        android:text=""
+        android:textSize="14sp"
+        android:gravity="center"
+        android:layout_marginTop="16dp"
+        android:padding="12dp"
+        android:background="#E8EAF6"
+        android:visibility="gone" />
 
 </LinearLayout>
