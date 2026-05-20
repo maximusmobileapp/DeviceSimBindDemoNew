@@ -19,11 +19,9 @@ class ApiLogger : Interceptor {
         // Log Request
         logRequest(request)
 
-        // Execute request and measure time
         val startTime = System.currentTimeMillis()
         val response = chain.proceed(request)
-        val endTime = System.currentTimeMillis()
-        val duration = endTime - startTime
+        val duration = System.currentTimeMillis() - startTime
 
         // Log Response
         logResponse(response, duration)
@@ -39,7 +37,6 @@ class ApiLogger : Interceptor {
         Log.d(TAG, "║ URL         : ${request.url}")
         Log.d(TAG, "║ Headers     : ${request.headers}")
 
-        // Log Body if present
         request.body?.let { body ->
             val buffer = Buffer()
             body.writeTo(buffer)
@@ -58,10 +55,8 @@ class ApiLogger : Interceptor {
         Log.d(TAG, "║ Duration    : ${duration}ms")
         Log.d(TAG, "║ URL         : ${response.request.url}")
 
-        // Log Response Body
         val responseBody = response.peekBody(Long.MAX_VALUE)
         val bodyString = responseBody.string()
-
         if (bodyString.isNotEmpty()) {
             Log.d(TAG, "║ Body        : $bodyString")
         } else {

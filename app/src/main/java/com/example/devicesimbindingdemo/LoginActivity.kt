@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.telephony.TelephonyManager
 import android.util.Log
 import android.widget.Button
 import android.widget.EditText
@@ -17,413 +18,428 @@ import kotlinx.coroutines.*
 
 class LoginActivity : AppCompatActivity() {
 
-    companion object {
-        private const val TAG = "LoginActivity"
-    }
-
-    private lateinit var etMobileNumber: EditText
+    private lateinit var etMobile: EditText
     private lateinit var etPassword: EditText
     private lateinit var btnLogin: Button
-    private lateinit var tvSimStatus: TextView
-    private lateinit var tvLogs: TextView
+    private lateinit var tvStatus: TextView
 
     private lateinit var deviceBindingManager: DeviceBindingManager
     private lateinit var simBindingManager: SimBindingManager
+    private lateinit var smsConsentHelper: SmsConsentHelper
 
     private val PERMISSION_REQUEST_CODE = 100
-    private var currentPhoneNumber = ""
-    private var selectedSimNumber = ""
+    private var isSmsListenerStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "🚀 APP STARTED - Login Screen")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
+        Log.d("LIFECYCLE", "🔵 LoginActivity onCreate")
 
         deviceBindingManager = DeviceBindingManager(this)
         simBindingManager = SimBindingManager(this)
 
-        initViews()
-        setupClickListeners()
+        // Initialize SMS Consent Helper (for production)
+        smsConsentHelper = SmsConsentHelper(
+            activity = this,
+            onOtpReceived = { otp ->
+                Log.d("FLOW_STEPS", "✅ OTP auto-received via SMS Consent API: $otp")
+                runOnUiThread {
+                    verifyOtpAndLogin(etMobile.text.toString().trim(), otp)
+                }
+            },
+            onError = { error ->
+                Log.e("FLOW_STEPS", "❌ SMS Consent API error: $error")
+                runOnUiThread {
+                    tvStatus.text = "SMS auto-read failed. Please enter OTP manually."
+                    // Don't show manual dialog here, let the flow continue
+                }
+            }
+        )
+
+        etMobile = findViewById(R.id.etMobile)
+        etPassword = findViewById(R.id.etPassword)
+        btnLogin = findViewById(R.id.btnLogin)
+        tvStatus = findViewById(R.id.tvLoginStatus)
+
+        btnLogin.setOnClickListener { startLoginFlow() }
+
         checkPermissions()
     }
 
-    private fun initViews() {
-        etMobileNumber = findViewById(R.id.etMobileNumber)
-        etPassword = findViewById(R.id.etPassword)
-        btnLogin = findViewById(R.id.btnLogin)
-        tvSimStatus = findViewById(R.id.tvSimStatus)
-        tvLogs = findViewById(R.id.tvLogs)
+    private fun startLoginFlow() {
+        Log.d("FLOW_STEPS", "═══════════════════════════════════════════════════════════════")
+        Log.d("FLOW_STEPS", "🚀 STARTING LOGIN FLOW")
+        Log.d("FLOW_STEPS", "═══════════════════════════════════════════════════════════════")
 
-        // Set default test number
-        etMobileNumber.setText("7249692279")
-        etPassword.setText("password123")
+        val mobile = etMobile.text.toString().trim()
+        val password = etPassword.text.toString().trim()
 
-        Log.d(TAG, "✅ UI Initialized")
-    }
+        Log.d("FLOW_STEPS", "📝 Step 1: User Input")
+        Log.d("FLOW_STEPS", "   Mobile Number: $mobile")
+        Log.d("FLOW_STEPS", "   Password: ${"*".repeat(password.length)} (hidden)")
 
-    private fun setupClickListeners() {
-        btnLogin.setOnClickListener {
-            val mobileNumber = etMobileNumber.text.toString().trim()
-            val password = etPassword.text.toString().trim()
-
-            Log.d(TAG, "")
-            Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-            Log.d(TAG, "🔘 LOGIN BUTTON CLICKED")
-            Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-            Log.d(TAG, "📱 Entered Mobile: $mobileNumber")
-            Log.d(TAG, "🔐 Entered Password: ${password.map { "*" }.joinToString("")}")
-
-            if (mobileNumber.isEmpty() || mobileNumber.length < 10) {
-                Log.d(TAG, "❌ Validation Failed: Invalid mobile number")
-                Toast.makeText(this, "Enter valid mobile number", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
-            if (password.isEmpty()) {
-                Log.d(TAG, "❌ Validation Failed: Password empty")
-                Toast.makeText(this, "Enter password", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
-            Log.d(TAG, "✅ Validation Passed")
-            currentPhoneNumber = mobileNumber
-            checkSimAndLogin(mobileNumber, password)
-        }
-    }
-
-    private fun checkSimAndLogin(mobileNumber: String, password: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "🔍 STEP 1: CHECKING SIM PRESENCE")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-
-        if (!simBindingManager.hasPhonePermission()) {
-            Log.d(TAG, "❌ Phone permission not granted - Requesting...")
-            checkPermissions()
+        // Validation
+        if (mobile.isEmpty() || mobile.length < 10) {
+            Log.e("FLOW_STEPS", "❌ Validation Failed: Invalid mobile number (length: ${mobile.length})")
+            Toast.makeText(this, "Enter valid mobile number", Toast.LENGTH_SHORT).show()
             return
         }
-
-        Log.d(TAG, "✅ Phone permission granted")
-
-        // Get all available SIMs
-        val sims = simBindingManager.getAvailableSims()
-
-        if (sims.isEmpty()) {
-            Log.d(TAG, "❌ NO SIM CARD DETECTED!")
-            tvSimStatus.visibility = TextView.VISIBLE
-            tvSimStatus.text = "⚠️ NO SIM CARD DETECTED! Please insert a SIM."
-            tvSimStatus.setTextColor(0xFFFF5722.toInt())
-            showNoSimDialog(mobileNumber, password)
-        } else {
-            Log.d(TAG, "✅ SIM CARD DETECTED!")
-            Log.d(TAG, "📱 Found ${sims.size} SIM card(s):")
-            sims.forEachIndexed { index, sim ->
-                Log.d(TAG, "   SIM ${index + 1}: ${sim.operatorName} - ${sim.phoneNumber}")
-            }
-
-            if (sims.size > 1) {
-                Log.d(TAG, "⚠️ MULTIPLE SIMS DETECTED - Showing selection dialog")
-                showSimSelectionDialog(sims, mobileNumber, password)
-            } else {
-                Log.d(TAG, "✅ Single SIM detected - Using default SIM")
-                selectedSimNumber = sims[0].phoneNumber
-                tvSimStatus.visibility = TextView.VISIBLE
-                tvSimStatus.text = "✅ SIM Detected: ${sims[0].operatorName} (${sims[0].phoneNumber})"
-                tvSimStatus.setTextColor(0xFF4CAF50.toInt())
-                performLogin(mobileNumber, password)
-            }
+        if (password.isEmpty()) {
+            Log.e("FLOW_STEPS", "❌ Validation Failed: Password empty")
+            Toast.makeText(this, "Enter password", Toast.LENGTH_SHORT).show()
+            return
         }
+        Log.d("FLOW_STEPS", "✅ Validation Passed")
+
+        // Step 1: Check SIM presence
+        Log.d("FLOW_STEPS", "📡 Step 2: Checking SIM Presence")
+        simBindingManager.logSimDetails()
+
+        if (!isSimPresent()) {
+            tvStatus.text = "❌ No SIM card detected"
+            Log.e("FLOW_STEPS", "❌ SIM Check Failed: No SIM card detected")
+            Toast.makeText(this, "No SIM card. Please insert SIM.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Log.d("FLOW_STEPS", "✅ SIM Check Passed: SIM card is present and ready")
+        Log.d("FLOW_STEPS", "   SIM Operator: ${simBindingManager.getSimOperatorName()}")
+        Log.d("FLOW_STEPS", "   SIM Operator Code: ${simBindingManager.getSimOperatorCode()}")
+
+        // Step 2: Start SMS listener (optional - for production)
+        if (!isSmsListenerStarted) {
+            Log.d("FLOW_STEPS", "📡 Step 2a: Starting SMS User Consent API listener")
+            smsConsentHelper.startListening()
+            isSmsListenerStarted = true
+        }
+
+        // Step 3: Send OTP and auto-verify
+        Log.d("FLOW_STEPS", "📨 Step 3: Generating OTP for $mobile")
+        tvStatus.text = "Generating OTP..."
+        sendOtpAndVerify(mobile)
     }
 
-    private fun showSimSelectionDialog(sims: List<SimBindingManager.SimInfo>, mobileNumber: String, password: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "📱 STEP 2: MULTIPLE SIM DETECTED - USER SELECTION REQUIRED")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-
-        val simOptions = sims.mapIndexed { index, sim ->
-            "${index + 1}. ${sim.operatorName} (${sim.phoneNumber})${if (sim.isDefault) " [DEFAULT]" else ""}"
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("Select SIM Card")
-            .setMessage("Multiple SIMs detected. Please select the SIM you want to use:")
-            .setItems(simOptions) { _, which ->
-                val selectedSim = sims[which]
-                selectedSimNumber = selectedSim.phoneNumber
-                Log.d(TAG, "✅ User selected: SIM ${which + 1} - ${selectedSim.operatorName} (${selectedSim.phoneNumber})")
-
-                tvSimStatus.visibility = TextView.VISIBLE
-                tvSimStatus.text = "✅ Selected SIM: ${selectedSim.operatorName} (${selectedSim.phoneNumber})"
-                tvSimStatus.setTextColor(0xFF4CAF50.toInt())
-
-                performLogin(mobileNumber, password)
-            }
-            .setNegativeButton("Cancel") { _, _ ->
-                Log.d(TAG, "❌ User cancelled SIM selection")
-                btnLogin.isEnabled = true
-                btnLogin.text = "LOGIN"
-            }
-            .show()
-    }
-
-    private fun performLogin(mobileNumber: String, password: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "🌐 STEP 3: SENDING LOGIN REQUEST TO BACKEND")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-
-        btnLogin.isEnabled = false
-        btnLogin.text = "Verifying..."
+    private fun sendOtpAndVerify(mobile: String) {
+        Log.d("API_CALL", "📤 Sending OTP Request to Backend")
+        Log.d("API_CALL", "   Endpoint: POST /api/send-otp")
+        Log.d("API_CALL", "   Request Body: {\"phoneNumber\":\"$mobile\"}")
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Log.d(TAG, "📤 API Request: POST /api/login")
-                Log.d(TAG, "   Body: {mobileNumber: $mobileNumber, password: ****}")
-
-                val loginResponse = ApiClient.api.login(LoginRequest(mobileNumber, password))
-
+                val response = ApiClient.api.sendOtp(SendOtpRequest(mobile))
                 withContext(Dispatchers.Main) {
-                    if (loginResponse.success) {
-                        Log.d(TAG, "✅ Login successful! Proceeding to OTP step...")
-                        sendOtpForVerification(mobileNumber)
+                    Log.d("API_CALL", "📥 OTP Response Received")
+                    Log.d("API_CALL", "   Success: ${response.success}")
+                    Log.d("API_CALL", "   Message: ${response.message}")
+                    Log.d("API_CALL", "   OTP: ${response.otp}")
+
+                    if (response.success && response.otp != null) {
+                        val receivedOtp = response.otp
+                        Log.d("FLOW_STEPS", "✅ OTP Generated Successfully!")
+                        Log.d("FLOW_STEPS", "   📱 OTP Value: $receivedOtp")
+                        Log.d("FLOW_STEPS", "   🚀 Auto-verifying OTP...")
+
+                        // Show OTP in a toast for visibility (testing only)
+                        Toast.makeText(this@LoginActivity, "OTP: $receivedOtp", Toast.LENGTH_SHORT).show()
+                        tvStatus.text = "OTP generated! Verifying..."
+
+                        // Directly verify OTP without waiting for SMS
+                        verifyOtpAndLogin(mobile, receivedOtp)
                     } else {
-                        Log.d(TAG, "❌ Login failed: ${loginResponse.message}")
-                        btnLogin.isEnabled = true
-                        btnLogin.text = "LOGIN"
-                        Toast.makeText(this@LoginActivity, "Invalid credentials", Toast.LENGTH_SHORT).show()
+                        Log.e("FLOW_STEPS", "❌ Failed to generate OTP")
+                        tvStatus.text = "Failed to generate OTP"
+                        showManualOtpDialog(mobile)
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "❌ Login error: ${e.message}")
                 withContext(Dispatchers.Main) {
-                    btnLogin.isEnabled = true
-                    btnLogin.text = "LOGIN"
-                    Toast.makeText(this@LoginActivity, "Login failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Log.e("API_CALL", "💥 OTP API Exception: ${e.message}")
+                    Log.e("FLOW_STEPS", "❌ OTP send error: ${e.message}")
+                    tvStatus.text = "Server error: ${e.message}"
+                    showManualOtpDialog(mobile)
                 }
             }
         }
     }
 
-    private fun sendOtpForVerification(phoneNumber: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "📱 STEP 4: SENDING OTP VIA SMS TO ${selectedSimNumber.ifEmpty { phoneNumber }}")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                // Use the selected SIM number for OTP
-                val numberToSend = selectedSimNumber.ifEmpty { phoneNumber }
-                Log.d(TAG, "📤 API Request: POST /api/send-otp")
-                Log.d(TAG, "   Sending OTP to: $numberToSend")
-
-                val response = ApiClient.api.sendOtp(SendOtpRequest(numberToSend))
-
-                withContext(Dispatchers.Main) {
-                    if (response.success) {
-                        Log.d(TAG, "✅ OTP sent successfully to $numberToSend")
-                        Log.d(TAG, "   OTP Code: ${response.otp ?: "123456"}")
-                        showOtpDialog(phoneNumber, response.otp ?: "123456")
-                    } else {
-                        Log.d(TAG, "❌ Failed to send OTP: ${response.message}")
-                        btnLogin.isEnabled = true
-                        btnLogin.text = "LOGIN"
-                        Toast.makeText(this@LoginActivity, "Failed to send OTP", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "❌ OTP error: ${e.message}")
-                withContext(Dispatchers.Main) {
-                    btnLogin.isEnabled = true
-                    btnLogin.text = "LOGIN"
-                    Toast.makeText(this@LoginActivity, "OTP error: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    private fun showOtpDialog(phoneNumber: String, defaultOtp: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "📱 STEP 5: WAITING FOR USER TO ENTER OTP")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-
-        val dialogView = layoutInflater.inflate(R.layout.dialog_otp, null)
-        val etOtp = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etOtp)
-        val tvOtpMessage = dialogView.findViewById<TextView>(R.id.tvOtpMessage)
-
-        tvOtpMessage.text = "SMS sent to ${selectedSimNumber.ifEmpty { phoneNumber }}\nDemo OTP: $defaultOtp\n\nCheck your SMS inbox!"
-
-        AlertDialog.Builder(this)
-            .setTitle("Enter OTP")
-            .setView(dialogView)
-            .setPositiveButton("Verify") { _, _ ->
-                val otp = etOtp.text.toString()
-                Log.d(TAG, "📝 User entered OTP: $otp")
-                if (otp.isEmpty()) {
-                    Log.d(TAG, "❌ Empty OTP entered")
-                    Toast.makeText(this, "Enter OTP", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                verifyOtpAndBindDevice(phoneNumber, otp)
-            }
-            .setNegativeButton("Cancel") { _, _ ->
-                Log.d(TAG, "❌ User cancelled OTP verification")
-                btnLogin.isEnabled = true
-                btnLogin.text = "LOGIN"
-            }
-            .setCancelable(false)
-            .show()
-    }
-
-    private fun verifyOtpAndBindDevice(phoneNumber: String, otp: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "🔐 STEP 6: VERIFYING OTP WITH BACKEND")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                Log.d(TAG, "📤 API Request: POST /api/verify-otp")
-                Log.d(TAG, "   Phone: $phoneNumber, OTP: $otp")
-
-                val otpResponse = ApiClient.api.verifyOtp(VerifyOtpRequest(phoneNumber, otp))
-
-                withContext(Dispatchers.Main) {
-                    if (otpResponse.success) {
-                        Log.d(TAG, "✅ OTP VERIFIED SUCCESSFULLY!")
-                        bindDeviceAndSimToBackend(phoneNumber)
-                    } else {
-                        Log.d(TAG, "❌ OTP verification failed: Invalid OTP")
-                        btnLogin.isEnabled = true
-                        btnLogin.text = "LOGIN"
-                        Toast.makeText(this@LoginActivity, "Invalid OTP", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "❌ Verification error: ${e.message}")
-                withContext(Dispatchers.Main) {
-                    btnLogin.isEnabled = true
-                    btnLogin.text = "LOGIN"
-                    Toast.makeText(this@LoginActivity, "Verification failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    private fun bindDeviceAndSimToBackend(phoneNumber: String) {
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "🔐 STEP 7: GENERATING DEVICE AND SIM FINGERPRINTS")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
+    private fun verifyOtpAndLogin(mobile: String, otp: String) {
+        Log.d("FLOW_STEPS", "═══════════════════════════════════════════════════════════════")
+        Log.d("FLOW_STEPS", "🔐 Step 4: Verifying OTP and Checking Bindings")
+        Log.d("FLOW_STEPS", "═══════════════════════════════════════════════════════════════")
 
         val deviceHash = deviceBindingManager.generateDeviceFingerprint()
-        Log.d(TAG, "📱 Device Fingerprint Generated:")
-        Log.d(TAG, "   ${deviceHash.take(48)}...")
-
         val simHash = simBindingManager.generateSimHash()
-        Log.d(TAG, "💳 SIM Fingerprint Generated:")
-        Log.d(TAG, "   ${simHash.take(48)}...")
-
         val simOperator = simBindingManager.getSimOperatorName() ?: ""
-        Log.d(TAG, "📡 SIM Operator: $simOperator")
+        val userId = "user_${mobile}"
 
-        Log.d(TAG, "")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
-        Log.d(TAG, "🔐 STEP 8: REGISTERING BINDING WITH BACKEND")
-        Log.d(TAG, "═══════════════════════════════════════════════════════════════")
+        Log.d("FLOW_STEPS", "📱 Device Information:")
+        Log.d("FLOW_STEPS", "   Device Hash: ${deviceHash.take(32)}...")
+        Log.d("FLOW_STEPS", "   Full Device Hash: $deviceHash")
+
+        Log.d("FLOW_STEPS", "📇 SIM Information:")
+        Log.d("FLOW_STEPS", "   SIM Hash: ${simHash.take(32)}...")
+        Log.d("FLOW_STEPS", "   SIM Operator: $simOperator")
+
+        Log.d("FLOW_STEPS", "👤 User Information:")
+        Log.d("FLOW_STEPS", "   User ID: $userId")
+        Log.d("FLOW_STEPS", "   Mobile Number: $mobile")
+        Log.d("FLOW_STEPS", "   OTP: $otp")
+
+        Log.d("FLOW_STEPS", "🌐 Step 5: Calling Backend API - POST /api/verify-login")
+        Log.d("API_CALL", "📤 Request: POST /api/verify-login")
+        Log.d("API_CALL", "   Body: {\"userId\":\"$userId\",\"deviceHash\":\"${deviceHash.take(32)}...\",\"mobileNumber\":\"$mobile\",\"simHash\":\"${simHash.take(32)}...\",\"otp\":\"$otp\",\"simOperator\":\"$simOperator\"}")
+
+        tvStatus.text = "Verifying OTP..."
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Log.d(TAG, "📤 API Request: POST /api/register-binding")
-                Log.d(TAG, "   UserId: $phoneNumber")
-                Log.d(TAG, "   DeviceHash: ${deviceHash.take(32)}...")
-                Log.d(TAG, "   SIM Hash: ${simHash.take(32)}...")
-                Log.d(TAG, "   SIM Operator: $simOperator")
-
-                val response = ApiClient.api.registerBinding(
-                    RegisterBindingRequest(
-                        userId = phoneNumber,
-                        mobileNumber = phoneNumber,
+                val response = ApiClient.api.verifyLogin(
+                    VerifyLoginRequest(
+                        userId = userId,
                         deviceHash = deviceHash,
+                        mobileNumber = mobile,
                         simHash = simHash,
+                        otp = otp,
                         simOperator = simOperator
                     )
                 )
-
                 withContext(Dispatchers.Main) {
-                    btnLogin.isEnabled = true
-                    btnLogin.text = "LOGIN"
+                    Log.d("API_CALL", "📥 Response: POST /api/verify-login")
+                    Log.d("API_CALL", "   Success: ${response.success}")
+                    Log.d("API_CALL", "   Is Registered: ${response.isRegistered}")
+                    Log.d("API_CALL", "   Device Match: ${response.deviceMatch}")
+                    Log.d("API_CALL", "   SIM Match: ${response.simMatch}")
+                    Log.d("API_CALL", "   Mobile Match: ${response.mobileMatch}")
+                    Log.d("API_CALL", "   SIM Hash Match: ${response.simHashMatch}")
 
-                    if (response.success) {
-                        deviceBindingManager.saveDeviceBinding(deviceHash)
-                        simBindingManager.saveSimBinding(simHash, phoneNumber)
+                    if (!response.success) {
+                        Log.e("FLOW_STEPS", "❌ OTP verification failed on backend")
+                        tvStatus.text = "OTP verification failed"
+                        Toast.makeText(this@LoginActivity, "Invalid OTP", Toast.LENGTH_SHORT).show()
+                        return@withContext
+                    }
 
-                        Log.d(TAG, "✅ BINDING REGISTERED SUCCESSFULLY!")
-                        Log.d(TAG, "   Device + SIM bound to account: $phoneNumber")
-
-                        Toast.makeText(this@LoginActivity, "✅ Login successful! Device & SIM bound.", Toast.LENGTH_LONG).show()
-
-                        val intent = Intent(this@LoginActivity, MainActivity::class.java)
-                        startActivity(intent)
-                        finish()
+                    if (!response.isRegistered) {
+                        Log.d("FLOW_STEPS", "🆕 New User Detected - No existing binding found")
+                        Log.d("FLOW_STEPS", "   This is first time login for this mobile number")
+                        Log.d("FLOW_STEPS", "Step 6: Registering new binding...")
+                        registerBinding(userId, deviceHash, simHash, mobile, simOperator)
                     } else {
-                        Log.d(TAG, "❌ Binding failed: ${response.message}")
-                        Toast.makeText(this@LoginActivity, "Binding failed: ${response.message}", Toast.LENGTH_SHORT).show()
+                        Log.d("FLOW_STEPS", "👤 Existing User Detected - Checking bindings")
+
+                        when {
+                            response.deviceMatch && response.simMatch -> {
+                                Log.d("FLOW_STEPS", "✅✅ LOGIN SUCCESS - Device and SIM both match!")
+                                Log.d("FLOW_STEPS", "   Device: ✅ Verified")
+                                Log.d("FLOW_STEPS", "   SIM: ✅ Verified")
+                                tvStatus.text = "✅ Login successful!"
+
+                                // Save login session
+                                saveLoginSession(userId, mobile)
+
+                                Toast.makeText(this@LoginActivity, "Login Successful!", Toast.LENGTH_SHORT).show()
+                                startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                                finish()
+                            }
+                            !response.deviceMatch && !response.simMatch -> {
+                                Log.w("FLOW_STEPS", "⚠️⚠️ COMPLETE MISMATCH - Both Device and SIM changed!")
+                                tvStatus.text = "Complete mismatch detected"
+                                showFullReRegistrationDialog()
+                            }
+                            !response.deviceMatch -> {
+                                Log.w("FLOW_STEPS", "⚠️ DEVICE MISMATCH - Device changed but SIM matches")
+                                tvStatus.text = "Device changed. Re-binding required."
+                                showDeviceReBindingDialog(userId, mobile, simHash, simOperator)
+                            }
+                            !response.simMatch -> {
+                                Log.w("FLOW_STEPS", "⚠️ SIM MISMATCH - SIM changed but device matches")
+                                tvStatus.text = "SIM changed. Re-binding required."
+                                showSimReBindingDialog(userId, deviceHash, mobile, simHash, simOperator)
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "❌ Binding error: ${e.message}")
                 withContext(Dispatchers.Main) {
-                    btnLogin.isEnabled = true
-                    btnLogin.text = "LOGIN"
-                    Toast.makeText(this@LoginActivity, "Binding error: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Log.e("API_CALL", "💥 Exception during verification: ${e.message}")
+                    Log.e("FLOW_STEPS", "💥 Exception: ${e.message}")
+                    tvStatus.text = "Server error: ${e.message}"
+                    Toast.makeText(this@LoginActivity, "Server error. Check if backend is running.", Toast.LENGTH_LONG).show()
                 }
             }
         }
     }
 
-    private fun showNoSimDialog(mobileNumber: String, password: String) {
-        AlertDialog.Builder(this)
-            .setTitle("No SIM Detected")
-            .setMessage("No SIM card found. Please insert a SIM card to continue.")
-            .setPositiveButton("Retry") { _, _ ->
-                Log.d(TAG, "🔄 User retrying SIM check")
-                checkSimAndLogin(mobileNumber, password)
+    private fun registerBinding(userId: String, deviceHash: String, simHash: String, mobile: String, simOperator: String) {
+        Log.d("FLOW_STEPS", "═══════════════════════════════════════════════════════════════")
+        Log.d("FLOW_STEPS", "📝 Step 6: Registering New Binding on Backend")
+        Log.d("FLOW_STEPS", "═══════════════════════════════════════════════════════════════")
+        Log.d("FLOW_STEPS", "   User ID: $userId")
+        Log.d("FLOW_STEPS", "   Device Hash (short): ${deviceHash.take(32)}...")
+        Log.d("FLOW_STEPS", "   SIM Hash (short): ${simHash.take(32)}...")
+        Log.d("FLOW_STEPS", "   Mobile Number: $mobile")
+        Log.d("FLOW_STEPS", "   SIM Operator: $simOperator")
+
+        Log.d("API_CALL", "📤 Request: POST /api/register-binding")
+
+        tvStatus.text = "Registering device..."
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val response = ApiClient.api.registerBinding(
+                    RegisterBindingRequest(
+                        userId = userId,
+                        deviceHash = deviceHash,
+                        simHash = simHash,
+                        mobileNumber = mobile,
+                        simOperator = simOperator,
+                        phoneNumber = mobile
+                    )
+                )
+                withContext(Dispatchers.Main) {
+                    Log.d("API_CALL", "📥 Response: POST /api/register-binding")
+                    Log.d("API_CALL", "   Success: ${response.success}")
+                    Log.d("API_CALL", "   Message: ${response.message}")
+
+                    if (response.success) {
+                        Log.d("FLOW_STEPS", "✅✅ REGISTRATION SUCCESSFUL!")
+                        Log.d("FLOW_STEPS", "   Device and SIM have been bound to user account")
+
+                        // Save login session
+                        saveLoginSession(userId, mobile)
+
+                        tvStatus.text = "✅ Registration complete!"
+                        Toast.makeText(this@LoginActivity, "Registration Successful! Logging in...", Toast.LENGTH_LONG).show()
+
+                        // Auto-login after registration
+                        startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                        finish()
+                    } else {
+                        Log.e("FLOW_STEPS", "❌ Registration Failed: ${response.message}")
+                        tvStatus.text = "Registration failed: ${response.message}"
+                        Toast.makeText(this@LoginActivity, "Registration failed: ${response.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Log.e("FLOW_STEPS", "💥 Registration error: ${e.message}")
+                    tvStatus.text = "Registration error: ${e.message}"
+                    Toast.makeText(this@LoginActivity, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
             }
-            .setNegativeButton("Exit", null)
+        }
+    }
+
+    private fun saveLoginSession(userId: String, mobileNumber: String) {
+        val sharedPref = getSharedPreferences("app_prefs", MODE_PRIVATE)
+        sharedPref.edit().apply {
+            putBoolean("is_logged_in", true)
+            putString("user_id", userId)
+            putString("mobile_number", mobileNumber)
+            putLong("login_time", System.currentTimeMillis())
+            apply()
+        }
+        Log.d("SESSION", "✅ Login session saved for user: $userId")
+    }
+
+    private fun showManualOtpDialog(mobile: String) {
+        Log.d("FLOW_STEPS", "📱 Showing manual OTP dialog")
+        tvStatus.text = "Please enter OTP manually"
+
+        OtpDialog(this, mobile) { otp ->
+            Log.d("FLOW_STEPS", "Manual OTP entered: $otp")
+            verifyOtpAndLogin(mobile, otp)
+        }.show()
+    }
+
+    private fun showDeviceReBindingDialog(userId: String, mobile: String, simHash: String, simOperator: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Device Changed")
+            .setMessage("This device is not recognized. We will send an OTP to verify and re‑bind.")
+            .setPositiveButton("Continue") { _, _ ->
+                Log.d("DIALOG", "User accepted device re-binding")
+                sendOtpAndVerify(mobile)
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                Log.d("DIALOG", "User cancelled device re-binding")
+            }
             .show()
     }
 
+    private fun showSimReBindingDialog(userId: String, deviceHash: String, newMobile: String, simHash: String, simOperator: String) {
+        AlertDialog.Builder(this)
+            .setTitle("SIM Changed")
+            .setMessage("A different SIM or operator was detected. We will send an OTP to the new number and update your account.")
+            .setPositiveButton("Continue") { _, _ ->
+                Log.d("DIALOG", "User accepted SIM re-binding")
+                sendOtpAndVerify(newMobile)
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                Log.d("DIALOG", "User cancelled SIM re-binding")
+            }
+            .show()
+    }
+
+    private fun showFullReRegistrationDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Complete Mismatch")
+            .setMessage("Both device and SIM are new. Please register as a new user.")
+            .setPositiveButton("OK") { _, _ ->
+                Log.d("DIALOG", "User acknowledged complete mismatch")
+                // Clear any saved sessions and restart
+                getSharedPreferences("app_prefs", MODE_PRIVATE).edit().clear().apply()
+                recreate()
+            }
+            .show()
+    }
+
+    private fun isSimPresent(): Boolean {
+        if (!simBindingManager.hasPhonePermission()) {
+            Log.w("FLOW_STEPS", "⚠️ Cannot check SIM: READ_PHONE_STATE permission not granted")
+            return false
+        }
+        val tm = getSystemService(TELEPHONY_SERVICE) as TelephonyManager
+        val state = tm.simState
+        Log.d("FLOW_STEPS", "   SIM State Code: $state (${simBindingManager.getSimStateString()})")
+        return state == TelephonyManager.SIM_STATE_READY
+    }
+
     private fun checkPermissions() {
+        Log.d("PERMISSION", "🔐 Checking READ_PHONE_STATE permission")
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
             != PackageManager.PERMISSION_GRANTED) {
+            Log.d("PERMISSION", "⚠️ Permission not granted, requesting...")
             ActivityCompat.requestPermissions(
                 this,
-                arrayOf(Manifest.permission.READ_PHONE_STATE),
+                arrayOf(
+                    Manifest.permission.READ_PHONE_STATE,
+                    Manifest.permission.RECEIVE_SMS,
+                    Manifest.permission.READ_SMS
+                ),
                 PERMISSION_REQUEST_CODE
             )
+        } else {
+            Log.d("PERMISSION", "✅ Permission already granted")
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == PERMISSION_REQUEST_CODE) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Log.d(TAG, "✅ Phone permission granted by user")
-                Toast.makeText(this, "✅ Permission granted!", Toast.LENGTH_SHORT).show()
+                Log.d("PERMISSION", "✅ READ_PHONE_STATE permission granted by user")
+                Log.d("FLOW_STEPS", "Permission granted, SIM details can now be accessed")
             } else {
-                Log.d(TAG, "❌ Phone permission denied by user")
-                Toast.makeText(this, "❌ Permission denied. SIM binding won't work.", Toast.LENGTH_LONG).show()
+                Log.e("PERMISSION", "❌ READ_PHONE_STATE permission denied")
+                Log.e("FLOW_STEPS", "SIM binding will not work without permission")
+                Toast.makeText(this, "Phone permission needed for SIM verification", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        smsConsentHelper.stopListening()
+        Log.d("LIFECYCLE", "LoginActivity destroyed - SMS listener stopped")
     }
 }

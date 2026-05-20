@@ -3,9 +3,6 @@ package com.example.devicesimbindingdemo
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
-import android.telephony.SubscriptionInfo
-import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.app.ActivityCompat
@@ -18,9 +15,10 @@ class SimBindingManager(private val context: Context) {
         private const val KEY_SIM_HASH = "sim_hash"
         private const val KEY_MSISDN = "msisdn"
         private const val KEY_IS_BOUND = "is_sim_bound"
-        private const val KEY_BOUND_TIMESTAMP = "bound_timestamp"
+        private const val KEY_BOUND_TIMESTAMP = "sim_bound_timestamp"
         private const val KEY_BOUND_OPERATOR = "bound_operator"
-        private const val TAG = "SIMBinding"
+        private const val KEY_BOUND_OPERATOR_CODE = "bound_operator_code"
+        private const val TAG = "SimBinding"
     }
 
     private val telephonyManager: TelephonyManager by lazy {
@@ -28,93 +26,10 @@ class SimBindingManager(private val context: Context) {
     }
 
     fun hasPhonePermission(): Boolean {
-        val hasPerm = ActivityCompat.checkSelfPermission(
+        return ActivityCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_PHONE_STATE
         ) == PackageManager.PERMISSION_GRANTED
-
-        Log.d(TAG, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        Log.d(TAG, "🔍 CHECKING PHONE PERMISSION")
-        Log.d(TAG, "   Permission Granted: ${if (hasPerm) "✅ YES" else "❌ NO"}")
-        Log.d(TAG, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        return hasPerm
-    }
-
-    /**
-     * Get list of all available SIM cards
-     */
-    fun getAvailableSims(): List<SimInfo> {
-        Log.d(TAG, "")
-        Log.d(TAG, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        Log.d(TAG, "📱 CHECKING AVAILABLE SIM CARDS")
-        Log.d(TAG, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-
-        val simList = mutableListOf<SimInfo>()
-
-        if (!hasPhonePermission()) {
-            Log.d(TAG, "❌ Cannot check SIMs: Permission not granted")
-            return simList
-        }
-
-        try {
-            // For Android 5.1+ (API 22+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-                val subscriptionManager = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
-
-                if (ActivityCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-                    val subscriptions = subscriptionManager.activeSubscriptionInfoList
-
-                    if (subscriptions != null && subscriptions.isNotEmpty()) {
-                        Log.d(TAG, "✅ Found ${subscriptions.size} SIM card(s):")
-                        Log.d(TAG, "")
-
-                        for ((index, sub) in subscriptions.withIndex()) {
-                            val simInfo = SimInfo(
-                                id = sub.subscriptionId,
-                                operatorName = sub.carrierName?.toString() ?: "Unknown",
-                                phoneNumber = sub.number?.toString() ?: getMsisdn() ?: "Unknown",
-                                isDefault = (index == 0),
-                                iccId = sub.iccId
-                            )
-                            simList.add(simInfo)
-
-                            Log.d(TAG, "   📱 SIM ${index + 1}:")
-                            Log.d(TAG, "      ├── ID: ${simInfo.id}")
-                            Log.d(TAG, "      ├── Operator: ${simInfo.operatorName}")
-                            Log.d(TAG, "      ├── Number: ${simInfo.phoneNumber}")
-                            Log.d(TAG, "      ├── Default: ${if (simInfo.isDefault) "✅ YES" else "❌ NO"}")
-                            Log.d(TAG, "      └── ICCID: ${simInfo.iccId?.take(10)}...")
-                            Log.d(TAG, "")
-                        }
-                    } else {
-                        Log.d(TAG, "❌ No active SIM subscriptions found")
-                    }
-                }
-            } else {
-                // Fallback for older Android versions
-                val operatorName = getSimOperatorName()
-                if (!operatorName.isNullOrEmpty()) {
-                    Log.d(TAG, "✅ Found 1 SIM card (fallback detection):")
-                    Log.d(TAG, "   ├── Operator: $operatorName")
-                    Log.d(TAG, "   └── Number: ${getMsisdn() ?: "Unknown"}")
-
-                    simList.add(SimInfo(
-                        id = 0,
-                        operatorName = operatorName,
-                        phoneNumber = getMsisdn() ?: "Unknown",
-                        isDefault = true,
-                        iccId = null
-                    ))
-                } else {
-                    Log.d(TAG, "❌ No SIM card detected")
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "❌ Error getting SIM info: ${e.message}")
-        }
-
-        Log.d(TAG, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        return simList
     }
 
     fun getSimOperatorName(): String? {
@@ -122,7 +37,7 @@ class SimBindingManager(private val context: Context) {
         return try {
             telephonyManager.simOperatorName
         } catch (e: SecurityException) {
-            Log.e(TAG, "Error getting Operator Name: ${e.message}")
+            Log.e(TAG, "SecurityException getting Operator Name: ${e.message}")
             null
         }
     }
@@ -132,7 +47,7 @@ class SimBindingManager(private val context: Context) {
         return try {
             telephonyManager.simOperator
         } catch (e: SecurityException) {
-            Log.e(TAG, "Error getting Operator Code: ${e.message}")
+            Log.e(TAG, "SecurityException getting Operator Code: ${e.message}")
             null
         }
     }
@@ -142,62 +57,88 @@ class SimBindingManager(private val context: Context) {
         return try {
             telephonyManager.simCountryIso
         } catch (e: SecurityException) {
-            Log.e(TAG, "Error getting Country ISO: ${e.message}")
+            Log.e(TAG, "SecurityException getting Country ISO: ${e.message}")
             null
         }
     }
 
-    fun getMsisdn(): String? {
-        if (!hasPhonePermission()) return null
-        return try {
-            telephonyManager.line1Number
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Error getting MSISDN: ${e.message}")
-            null
+    fun getSimStateString(): String {
+        return when (telephonyManager.simState) {
+            TelephonyManager.SIM_STATE_ABSENT -> "ABSENT (No SIM Card)"
+            TelephonyManager.SIM_STATE_UNKNOWN -> "UNKNOWN"
+            TelephonyManager.SIM_STATE_PIN_REQUIRED -> "PIN REQUIRED"
+            TelephonyManager.SIM_STATE_PUK_REQUIRED -> "PUK REQUIRED"
+            TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "NETWORK LOCKED"
+            TelephonyManager.SIM_STATE_READY -> "READY (SIM Card Present)"
+            else -> "UNKNOWN STATE: ${telephonyManager.simState}"
         }
     }
 
     fun generateSimHash(): String {
+        Log.d(TAG, "🔐 Generating SIM hash...")
         val operatorName = getSimOperatorName() ?: "unknown"
         val operatorCode = getSimOperatorCode() ?: "unknown"
         val countryIso = getSimCountryIso() ?: "unknown"
         val simData = "$operatorName|$operatorCode|$countryIso"
-        Log.d(TAG, "🔐 Generating SIM Hash from: $simData")
+
+        Log.d(TAG, "   Operator Name: $operatorName")
+        Log.d(TAG, "   Operator Code: $operatorCode")
+        Log.d(TAG, "   Country ISO: $countryIso")
+        Log.d(TAG, "   Raw SIM Data: $simData")
+
         val hash = hashSHA256(simData)
-        Log.d(TAG, "   SIM Hash: ${hash.take(32)}...")
+        Log.d(TAG, "   Generated Hash: $hash")
+
         return hash
     }
 
     fun saveSimBinding(simHash: String, msisdn: String?) {
+        Log.d(TAG, "💾 Saving SIM binding to SharedPreferences")
+        Log.d(TAG, "   SIM Hash: ${simHash.take(32)}...")
+        Log.d(TAG, "   MSISDN: ${msisdn ?: "null"}")
+
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().apply {
             putString(KEY_SIM_HASH, simHash)
             putString(KEY_MSISDN, msisdn)
             putString(KEY_BOUND_OPERATOR, getSimOperatorName())
+            putString(KEY_BOUND_OPERATOR_CODE, getSimOperatorCode())
             putBoolean(KEY_IS_BOUND, true)
             putLong(KEY_BOUND_TIMESTAMP, System.currentTimeMillis())
             apply()
         }
-        Log.d(TAG, "✅ SIM binding saved with operator: ${getSimOperatorName()}")
+
+        Log.d(TAG, "✅ SIM binding saved successfully")
+        Log.d(TAG, "   Bound Operator: ${getSimOperatorName()}")
+        Log.d(TAG, "   Bound at: ${java.util.Date(System.currentTimeMillis())}")
     }
 
     fun verifyCurrentSim(): SimVerificationResult {
+        Log.d(TAG, "🔍 Verifying current SIM...")
+
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val isBound = prefs.getBoolean(KEY_IS_BOUND, false)
         val savedOperator = prefs.getString(KEY_BOUND_OPERATOR, null)
 
         if (!isBound || savedOperator == null) {
+            Log.d(TAG, "⚠️ SIM not bound yet")
             return SimVerificationResult.NotBound
         }
 
         if (!hasPhonePermission()) {
+            Log.e(TAG, "❌ Permission denied - cannot verify SIM")
             return SimVerificationResult.PermissionDenied
         }
 
         val currentOperator = getSimOperatorName()
+        Log.d(TAG, "   Saved Operator: $savedOperator")
+        Log.d(TAG, "   Current Operator: $currentOperator")
+
         return if (currentOperator != null && currentOperator == savedOperator) {
+            Log.d(TAG, "✅ SIM verified - operator matches")
             SimVerificationResult.Verified
         } else {
+            Log.w(TAG, "❌ SIM mismatch - different operator detected")
             SimVerificationResult.Mismatch
         }
     }
@@ -218,17 +159,59 @@ class SimBindingManager(private val context: Context) {
     }
 
     fun clearBinding() {
+        Log.d(TAG, "🗑️ Clearing SIM binding")
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
-        Log.d(TAG, "🗑️ SIM binding cleared")
+        Log.d(TAG, "✅ SIM binding cleared")
     }
 
-    fun getSimStateString(): String {
-        return when (telephonyManager.simState) {
-            TelephonyManager.SIM_STATE_ABSENT -> "ABSENT (No SIM Card)"
-            TelephonyManager.SIM_STATE_READY -> "READY (SIM Card Present)"
-            TelephonyManager.SIM_STATE_PIN_REQUIRED -> "PIN REQUIRED"
-            TelephonyManager.SIM_STATE_PUK_REQUIRED -> "PUK REQUIRED"
-            else -> "UNKNOWN"
+    fun logSimDetails() {
+        Log.d("SIM_DETAILS", "╔══════════════════════════════════════════════════════════════╗")
+        Log.d("SIM_DETAILS", "║                    📱 SIM CARD DETAILS                        ║")
+        Log.d("SIM_DETAILS", "╠══════════════════════════════════════════════════════════════╣")
+
+        if (!hasPhonePermission()) {
+            Log.d("SIM_DETAILS", "║ ⚠️ PHONE PERMISSION NOT GRANTED                              ║")
+            Log.d("SIM_DETAILS", "╚══════════════════════════════════════════════════════════════╝")
+            return
+        }
+
+        Log.d("SIM_DETAILS", "║ SIM State          : ${getSimStateString()}")
+        Log.d("SIM_DETAILS", "║ Operator Name      : ${getSimOperatorName() ?: "null"}")
+        Log.d("SIM_DETAILS", "║ Operator Code      : ${getSimOperatorCode() ?: "null"}")
+        Log.d("SIM_DETAILS", "║ Country ISO        : ${getSimCountryIso() ?: "null"}")
+        Log.d("SIM_DETAILS", "║──────────────────────────────────────────────────────────────║")
+        Log.d("SIM_DETAILS", "║ SIM Hash (Current) : ${generateSimHash()}")
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedOperator = prefs.getString(KEY_BOUND_OPERATOR, null)
+        val savedHash = prefs.getString(KEY_SIM_HASH, null)
+        val isBound = prefs.getBoolean(KEY_IS_BOUND, false)
+
+        if (isBound && savedOperator != null) {
+            Log.d("SIM_DETAILS", "╠══════════════════════════════════════════════════════════════╣")
+            Log.d("SIM_DETAILS", "║ 📦 SAVED SIM BINDING                                          ║")
+            Log.d("SIM_DETAILS", "║ Saved Operator     : $savedOperator")
+            Log.d("SIM_DETAILS", "║ Saved Operator Code: ${prefs.getString(KEY_BOUND_OPERATOR_CODE, "null")}")
+            Log.d("SIM_DETAILS", "║ Saved Hash         : ${savedHash?.take(32)}...")
+            Log.d("SIM_DETAILS", "║ Bound At           : ${java.util.Date(prefs.getLong(KEY_BOUND_TIMESTAMP, 0))}")
+            val currentOperator = getSimOperatorName()
+            Log.d("SIM_DETAILS", "║ Current vs Saved   : ${if (currentOperator == savedOperator) "✅ MATCH" else "❌ MISMATCH"}")
+        } else {
+            Log.d("SIM_DETAILS", "║──────────────────────────────────────────────────────────────║")
+            Log.d("SIM_DETAILS", "║ 📦 No saved SIM binding found                                 ║")
+        }
+
+        Log.d("SIM_DETAILS", "╚══════════════════════════════════════════════════════════════╝")
+    }
+
+    fun logSimVerification() {
+        val result = verifyCurrentSim()
+        Log.d("SIM_VERIFY", "🔍 SIM Verification Result: $result")
+        when (result) {
+            SimVerificationResult.Verified -> Log.d("SIM_VERIFY", "✅ SIM is VERIFIED - matches saved binding")
+            SimVerificationResult.NotBound -> Log.d("SIM_VERIFY", "⚠️ SIM is NOT BOUND - no saved binding found")
+            SimVerificationResult.Mismatch -> Log.d("SIM_VERIFY", "❌ SIM MISMATCH - different SIM detected")
+            SimVerificationResult.PermissionDenied -> Log.d("SIM_VERIFY", "🚫 Permission denied - cannot verify SIM")
         }
     }
 
@@ -241,14 +224,6 @@ class SimBindingManager(private val context: Context) {
             ""
         }
     }
-
-    data class SimInfo(
-        val id: Int,
-        val operatorName: String,
-        val phoneNumber: String,
-        val isDefault: Boolean,
-        val iccId: String?
-    )
 
     sealed class SimVerificationResult {
         object Verified : SimVerificationResult()
